@@ -104,10 +104,10 @@ DEFAULT_PRICES: Dict[str, Dict[str, Any]] = {
     "gpt-4.1-nano": _o(0.10, 0.025, 0.40),
     # o1 and gpt-4 are marked "Shut down" on OpenAI's model pages; their prices stay here so
     # old traces can still be costed. Checked 2026-12-12:
-    "gpt-4": {"input": 30, "output": 60},  # https://developers.openai.com/api/docs/models/gpt-4 (no cached input price)
+    "gpt-4": {"input": 30, "output": 60},  # checked 2026-12-12: https://developers.openai.com/api/docs/models/gpt-4 (no cached input price)
     "gpt-4o": _o(2.50, 1.25, 10),
     "gpt-4o-mini": _o(0.15, 0.075, 0.60),
-    "o1": _o(15, 7.5, 60),  # https://developers.openai.com/api/docs/models/o1
+    "o1": _o(15, 7.5, 60),  # checked 2026-12-12: https://developers.openai.com/api/docs/models/o1
     "o3": _o(2, 0.50, 8),
     "o3-mini": _o(1.10, 0.55, 4.40),
     "o4-mini": _o(1.10, 0.275, 4.40),
@@ -187,9 +187,13 @@ def merged(user: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Dict[s
 _DATE = re.compile(r"(?:[-@_]\d{8}|[-@_]\d{4}-\d{2}-\d{2})(?=$|[-:@])")
 _PREFIX = re.compile(r"^(?:[a-z0-9_-]+/)+|^(?:anthropic|openai|google|gemini|vertex_ai|azure|bedrock):")
 _BEDROCK = re.compile(r"^(?:[a-z]{2,4}\.)?anthropic\.")
-# Names that start with a listed model but are models of their own: they must not inherit
-# the base price (we never guess).
-_SEPARATE_MODELS = {"o1-mini", "o1-pro", "gpt-4-turbo", "gpt-4-32k"}
+# Bases whose suffixed names are models of their own, not variants of the base
+# (o1-mini, o1-pro, o1-preview, gpt-4-turbo, gpt-4-32k, ...): they must not inherit
+# the base price (we never guess), so these bases never take part in the suffix
+# fallback below. An explicit entry for such a name still prices it (exact match
+# wins), as does a dated snapshot of the base itself, which normalize() reduces
+# to the base name ('o1-2024-12-17' -> 'o1').
+_NO_VARIANT_BASES = {"o1", "gpt-4"}
 
 
 def normalize(model: str) -> str:
@@ -220,12 +224,13 @@ def price_for(prices: Dict[str, Dict[str, Any]], model: Optional[str]) -> Option
     by_norm = {normalize(k): v for k, v in prices.items()}
     if norm in by_norm:
         return by_norm[norm]
-    if norm in _SEPARATE_MODELS:
-        return None
     # A variant of a known model ('gpt-4o-mini-search-preview'): the longest known name it
     # extends, but never a different version ('gpt-5' must not price 'gpt-5.6-terra' or 'claude-sonnet-4'
-    # 'claude-sonnet-4-9'), so the next character has to start a word, not a number.
-    best = max((k for k in by_norm if norm.startswith(k + "-") and not norm[len(k) + 1:len(k) + 2].isdigit()),
+    # 'claude-sonnet-4-9'), so the next character has to start a word, not a number. Bases in
+    # _NO_VARIANT_BASES are excluded: their suffixed names are separate models.
+    best = max((k for k in by_norm
+                if k not in _NO_VARIANT_BASES and norm.startswith(k + "-")
+                and not norm[len(k) + 1:len(k) + 2].isdigit()),
                key=len, default=None)
     return by_norm[best] if best else None
 

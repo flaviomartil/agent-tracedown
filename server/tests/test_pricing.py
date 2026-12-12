@@ -38,6 +38,7 @@ def env():
     ("openai/gpt-4o", "gpt-4o"),
     ("models/gemini-2.5-pro", "gemini-2.5-pro"),
     ("gpt-5-mini-2025-08-07", "gpt-5-mini"),
+    ("o1-2024-12-17", "o1"),
 ])
 def test_lenient_model_names(name, expected):
     assert pricing.price_for(P, name) is P[expected]
@@ -75,9 +76,17 @@ def test_variant_falls_back_to_base_model():
     assert pricing.price_for(P, "gpt-4o-mini-search-preview") is P["gpt-4o-mini"]
 
 
-@pytest.mark.parametrize("name", ["o1-mini", "o1-pro", "gpt-4-turbo", "gpt-4-32k"])
+@pytest.mark.parametrize("name", [
+    "o1-mini", "o1-pro", "o1-preview", "o1-mini-search-preview", "openai/o1-mini",
+    "gpt-4-turbo", "gpt-4-turbo-preview", "gpt-4-turbo-2024-04-09", "gpt-4-vision-preview", "gpt-4-32k",
+])
 def test_variants_of_priced_models_are_not_guessed(name):
     assert pricing.price_for(P, name) is None
+
+
+def test_explicit_variant_entry_still_prices():
+    custom = {"o1-mini": {"input": 3, "output": 12}}
+    assert pricing.price_for(custom, "openai/o1-mini") is custom["o1-mini"]
 
 
 def test_every_default_entry_is_valid():
