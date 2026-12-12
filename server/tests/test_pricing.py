@@ -75,6 +75,11 @@ def test_variant_falls_back_to_base_model():
     assert pricing.price_for(P, "gpt-4o-mini-search-preview") is P["gpt-4o-mini"]
 
 
+@pytest.mark.parametrize("name", ["o1-mini", "o1-pro", "gpt-4-turbo", "gpt-4-32k"])
+def test_variants_of_priced_models_are_not_guessed(name):
+    assert pricing.price_for(P, name) is None
+
+
 def test_every_default_entry_is_valid():
     pricing.validate(P)
     assert all(v["input"] > 0 and v["output"] > 0 for v in P.values())
